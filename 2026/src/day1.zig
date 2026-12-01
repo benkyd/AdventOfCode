@@ -1,6 +1,5 @@
 const std = @import("std");
 
-var map: std.AutoHashMapUnmanaged(u32, u32) = .empty;
 
 const Pair = struct { key: u32, val: u32 };
 
@@ -12,14 +11,16 @@ pub fn sortByValLess(_: void, a: Pair, b: Pair) bool {
     return a.val < b.val;
 }
 
-/// Returns the product of the three most frequent numbers in `input`.
 pub fn part1(gpa: std.mem.Allocator, input: []const u8) !u32 {
     var reader: std.Io.Reader = .fixed(input);
+
+    var map: std.AutoHashMap(u32, u32) = .init(gpa);
+    defer map.deinit();
 
     while (try reader.takeDelimiter('\n')) |line| {
 
         const asint = try std.fmt.parseInt(u32, line, 10);
-        const gop = try map.getOrPut(gpa, asint);
+        const gop = try map.getOrPut(asint);
 
         if (!gop.found_existing) {
             gop.key_ptr.* = asint;
@@ -46,7 +47,26 @@ pub fn part1(gpa: std.mem.Allocator, input: []const u8) !u32 {
     return res;
 }
 
-pub fn part2(gpa: std.mem.Allocator, _: []const u8) !u32 {
+pub fn part2(gpa: std.mem.Allocator, input: []const u8) !u32 {
+    var reader: std.Io.Reader = .fixed(input);
+
+    var map: std.AutoHashMap(u32, u32) = .init(gpa);
+    defer map.deinit();
+
+    while (try reader.takeDelimiter('\n')) |line| {
+
+        const asint = try std.fmt.parseInt(u32, line, 10);
+        const gop = try map.getOrPut(asint);
+
+        if (!gop.found_existing) {
+            gop.key_ptr.* = asint;
+            gop.value_ptr.* = 1;
+        } else {
+            gop.value_ptr.* += 1;
+        }
+
+    }
+
     var it = map.iterator();
 
     var pairs: std.ArrayList(Pair) = .empty;
