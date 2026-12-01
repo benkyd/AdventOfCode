@@ -59,6 +59,7 @@ fn runPart(
     var sum_sq: f64 = 0;
     var min: f64 = std.math.inf(f64);
     for (0..bench_runs) |_| {
+        std.mem.doNotOptimizeAway(input);
         const t0 = std.Io.Timestamp.now(io, .awake);
         std.mem.doNotOptimizeAway(try solve(gpa, input));
         const us = micros(t0.untilNow(io, .awake));
