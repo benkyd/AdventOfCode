@@ -70,7 +70,7 @@ fn runPart(
     const mean = sum / bench_runs;
     const std_dev = @sqrt((sum_sq - sum * mean) / (bench_runs - 1));
 
-    std.debug.print("{s}: {d} took {d:.3}us ± {d:.3}us ({} runs)\n", .{ label, answer, mean, std_dev, bench_runs });
+    std.debug.print("{s}: {d} took {d:.3}us ({d:.3}ns) ± {d:.3}us ({} runs)\n", .{ label, answer, mean, mean*100, std_dev, bench_runs });
 }
 
 /// Converts a duration to fractional microseconds.
