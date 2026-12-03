@@ -21,7 +21,7 @@ fn calculateCost(p1: u8, p2: u8) u8 {
     return (index2 + 6 - index1) % 6;
 }
 
-pub fn part1 (gpa: std.mem.Allocator, input: []const u8) !u32 {
+pub fn part1 (gpa: std.mem.Allocator, input: []u8) !u32 {
     _ = gpa;
 
     const trimmed = std.mem.trimEnd(u8, input, "\n");
@@ -45,7 +45,7 @@ pub fn costSort(_: void, a: u8, b: u8) bool {
     return false;
 }
 
-pub fn part2(gpa: std.mem.Allocator, input: []const u8) !usize {
+pub fn part2(gpa: std.mem.Allocator, input: []u8) !usize {
     _ = gpa;
     return 6 * input.len - 5;
 }

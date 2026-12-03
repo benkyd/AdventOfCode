@@ -11,7 +11,7 @@ pub fn sortByValLess(_: void, a: Pair, b: Pair) bool {
     return a.val < b.val;
 }
 
-pub fn part1(gpa: std.mem.Allocator, input: []const u8) !u32 {
+pub fn part1(gpa: std.mem.Allocator, input: []u8) !u32 {
     var reader: std.Io.Reader = .fixed(input);
 
     var map: std.AutoHashMap(u32, u32) = .init(gpa);
@@ -47,7 +47,7 @@ pub fn part1(gpa: std.mem.Allocator, input: []const u8) !u32 {
     return res;
 }
 
-pub fn part2(gpa: std.mem.Allocator, input: []const u8) !u32 {
+pub fn part2(gpa: std.mem.Allocator, input: []u8) !u32 {
     var reader: std.Io.Reader = .fixed(input);
 
     var map: std.AutoHashMap(u32, u32) = .init(gpa);
