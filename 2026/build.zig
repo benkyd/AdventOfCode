@@ -18,5 +18,5 @@ pub fn build(b: *std.Build) void {
     const run_cmd = b.addRunArtifact(exe);
     run_cmd.setCwd(b.path("."));
     run_cmd.addPassthruArgs();
-    b.step("run", "zig build run [-Ddebug] -- [--bench] [--day N]").dependOn(&run_cmd.step);
+    b.step("run", "zig build run [-Ddebug] -- [--bench] [--slow] [--day N]").dependOn(&run_cmd.step);
 }

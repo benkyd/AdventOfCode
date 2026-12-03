@@ -18,7 +18,10 @@ const days = .{
 const bench_samples = 100;
 const bench_batch = 1_000;
 
-const usage_text = "usage: zig build run [-Ddebug] -- [--bench] [--day N]\n";
+const slow_bench_samples = 1_000;
+const slow_bench_batch = 1;
+
+const usage_text = "usage: zig build run [-Ddebug] -- [--bench] [--slow] [--day N]\n";
 
 extern "c" fn setpriority(which: c_int, who: c_uint, prio: c_int) c_int;
 
@@ -26,6 +29,8 @@ const Options = struct {
     // Only run this day; null runs all.
     day: ?usize = null,
     bench: bool = false,
+    // Treat every part as slow.
+    slow: bool = false,
 };
 
 // Running mean and standard deviation of the per-run time in nanoseconds.
@@ -55,7 +60,6 @@ pub fn main(init: std.process.Init) !void {
         if (setpriority(0, 0, -20) != 0) {
             std.debug.print("Could not set nice -20 (try sudo), continuing at default priority\n", .{});
         }
-        std.debug.print("Benchmarking {} batches of {} runs...\n", .{ bench_samples, bench_batch });
     }
 
     inline for (days, 1..) |solution, n| {
@@ -64,8 +68,10 @@ pub fn main(init: std.process.Init) !void {
             defer gpa.free(input);
 
             std.debug.print("Day {d}\n", .{n});
-            if (@hasDecl(solution, "part1")) try runPart(io, gpa, "Part 1", solution.part1, input, options.bench);
-            if (@hasDecl(solution, "part2")) try runPart(io, gpa, "Part 2", solution.part2, input, options.bench);
+            if (@hasDecl(solution, "part1")) try runPart(io, gpa, "Part 1", solution.part1, input, options, false);
+            if (@hasDecl(solution, "part1_slow")) try runPart(io, gpa, "Part 1", solution.part1_slow, input, options, true);
+            if (@hasDecl(solution, "part2")) try runPart(io, gpa, "Part 2", solution.part2, input, options, false);
+            if (@hasDecl(solution, "part2_slow")) try runPart(io, gpa, "Part 2", solution.part2_slow, input, options, true);
         }
     }
 }
@@ -77,6 +83,8 @@ fn parseArgs(process_args: std.process.Args) Options {
     while (args.next()) |arg| {
         if (std.mem.eql(u8, arg, "--bench")) {
             options.bench = true;
+        } else if (std.mem.eql(u8, arg, "--slow")) {
+            options.slow = true;
         } else if (std.mem.eql(u8, arg, "--day")) {
             const day = std.fmt.parseInt(usize, args.next() orelse "", 10) catch usage();
             if (day < 1 or day > days.len) usage();
@@ -86,14 +94,19 @@ fn parseArgs(process_args: std.process.Args) Options {
     return options;
 }
 
+// Solves once and prints the answer and time; benchmarks too with --bench.
+// Slow parts benchmark fewer runs and print ms (us) instead of us (ns).
 fn runPart(
     io: std.Io,
     gpa: std.mem.Allocator,
     comptime label: []const u8,
     comptime solve: anytype,
     original_input: []const u8,
-    bench: bool,
+    options: Options,
+    is_slow: bool,
 ) !void {
+    const slow = is_slow or options.slow;
+
     const work = try gpa.dupe(u8, original_input);
     defer gpa.free(work);
 
@@ -101,22 +114,41 @@ fn runPart(
     const answer = try solve(gpa, work);
     const took_ns = nanos(start.untilNow(io, .awake));
 
-    if (!bench) {
-        std.debug.print("{s}: {d} took {d:.3}us\n", .{ label, answer, took_ns / std.time.ns_per_us });
+    if (!options.bench) {
+        if (slow) {
+            std.debug.print("{s}: {d} took {d:.3}ms\n", .{ label, answer, took_ns / std.time.ns_per_ms });
+        } else {
+            std.debug.print("{s}: {d} took {d:.3}us\n", .{ label, answer, took_ns / std.time.ns_per_us });
+        }
         return;
     }
 
-    const stats = try benchmark(io, gpa, solve, original_input);
+    const samples: usize = if (slow) slow_bench_samples else bench_samples;
+    const batch: usize = if (slow) slow_bench_batch else bench_batch;
+
+    const stats = try benchmark(io, gpa, solve, original_input, samples, batch);
     const mean = stats.mean;
     const std_dev = stats.stdDev();
-    std.debug.print("{s}: {d} took {d:.3}us ({d:.1}ns) ± {d:.3}us ({d:.1}ns)\n", .{
-        label,
-        answer,
-        mean / std.time.ns_per_us,
-        mean,
-        std_dev / std.time.ns_per_us,
-        std_dev,
-    });
+
+    if (slow) {
+        std.debug.print("{s}: {d} took {d:.3}ms ({d:.1}us) ± {d:.3}ms ({d:.1}us)\n", .{
+            label,
+            answer,
+            mean / std.time.ns_per_ms,
+            mean / std.time.ns_per_us,
+            std_dev / std.time.ns_per_ms,
+            std_dev / std.time.ns_per_us,
+        });
+    } else {
+        std.debug.print("{s}: {d} took {d:.3}us ({d:.1}ns) ± {d:.3}us ({d:.1}ns)\n", .{
+            label,
+            answer,
+            mean / std.time.ns_per_us,
+            mean,
+            std_dev / std.time.ns_per_us,
+            std_dev,
+        });
+    }
 }
 
 fn benchmark(
@@ -124,22 +156,24 @@ fn benchmark(
     gpa: std.mem.Allocator,
     comptime solve: anytype,
     original_input: []const u8,
+    samples: usize,
+    batch: usize,
 ) !Stats {
     const len = original_input.len;
-    const copies = try gpa.alloc(u8, len * bench_batch);
+    const copies = try gpa.alloc(u8, len * batch);
     defer gpa.free(copies);
 
     var stats: Stats = .{};
-    for (0..bench_samples) |_| {
-        for (0..bench_batch) |i| @memcpy(copies[i * len ..][0..len], original_input);
+    for (0..samples) |_| {
+        for (0..batch) |i| @memcpy(copies[i * len ..][0..len], original_input);
 
         const start = std.Io.Timestamp.now(io, .awake);
-        for (0..bench_batch) |i| {
+        for (0..batch) |i| {
             const input = copies[i * len ..][0..len];
             std.mem.doNotOptimizeAway(input);
             std.mem.doNotOptimizeAway(try solve(gpa, input));
         }
-        stats.add(nanos(start.untilNow(io, .awake)) / bench_batch);
+        stats.add(nanos(start.untilNow(io, .awake)) / @as(f64, @floatFromInt(batch)));
     }
     return stats;
 }
