@@ -50,12 +50,11 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const gpa = init.gpa;
 
-    if (setpriority(0, 0, -20) != 0) {
-        std.debug.print("Could not set nice -20 (try sudo), continuing at default priority\n", .{});
-    }
-
     const options = parseArgs(init.minimal.args);
     if (options.bench) {
+        if (setpriority(0, 0, -20) != 0) {
+            std.debug.print("Could not set nice -20 (try sudo), continuing at default priority\n", .{});
+        }
         std.debug.print("Benchmarking {} batches of {} runs...\n", .{ bench_samples, bench_batch });
     }
 

@@ -1,7 +1,7 @@
 const std = @import("std");
 
 // key is coordinate (y * width + x) (returns width which is always the same as height)
-pub fn populateForest(gpa: std.mem.Allocator, map: *std.ArrayList(bool), input: []u8) !usize {
+fn populateForest(gpa: std.mem.Allocator, map: *std.ArrayList(bool), input: []u8) !usize {
     var reader: std.Io.Reader = .fixed(input);
     var size: usize = 0;
 
@@ -16,12 +16,29 @@ pub fn populateForest(gpa: std.mem.Allocator, map: *std.ArrayList(bool), input: 
     return size;
 }
 
-pub fn isTopLeftOfSquare(x: usize, y: usize, map: *const std.ArrayList(bool)) ?u32 {
+fn checkBelow(x: usize, y: usize, gap: usize, size: usize, map: *const std.ArrayList(bool)) bool {
+    if (x + gap > size) return false;
+
+    return map.items[y * size + (x + gap)];
+}
+
+fn isTopLeftOfSquares(x: usize, y: usize, size: usize, map: *const std.ArrayList(bool)) u32 {
     // We can seek to the right, if there is occupied slots, then we can search
     // down from the occupied slot and the starting slot, if the gaps are the same
     // then we have found a square, hash it's coordinates and maybe return the hash
-
-
+    var hits: u32 = 0;
+    for (x..size) | position | {
+        const box_size = position - x;
+        if (map.items[y * size + position])
+        {
+            const bottom_left = checkBelow(x, y ,box_size, size, map);
+            const bottom_right = checkBelow(position, y ,box_size, size, map);
+            if (bottom_left and bottom_right) {
+                hits += 1;
+            }
+        }
+    }
+    return hits;
 }
 
 pub fn part1(gpa: std.mem.Allocator, input: []u8) !u32 {
@@ -30,23 +47,19 @@ pub fn part1(gpa: std.mem.Allocator, input: []u8) !u32 {
 
     const size = try populateForest(gpa, &map, input);
 
-    // hash = all 4 corners +
-    var seen_hashes: std.ArrayList(u32) = .empty;
+    var total: u32 = 0;
 
     for (0..size) |x| {
         for (0..size) |y| {
             const tree: bool = map.items[y * size + x];
             if (tree) {
-                const hash = isTopLeftOfSquare(x, y, &map) orelse continue;
-                if (std.mem.containsAtLeastScalar(u32, seen_hashes.items, 1, hash)) {
-                    continue;
-                }
-                try seen_hashes.append(gpa, hash);
+                const amount = isTopLeftOfSquares(x, y, size, &map);
+                total += amount;
             }
         }
     }
 
-    return 0;
+    return total;
 }
 
 pub fn part2(gpa: std.mem.Allocator, input: []u8) !u32 {
